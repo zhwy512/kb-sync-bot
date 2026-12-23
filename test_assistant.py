@@ -29,7 +29,32 @@ def get_store_name() -> str:
     return store_name
 
 
-def ask(question: str) -> None:
+def ask(
+    client: genai.Client,
+    store_name: str,
+    question: str,
+    previous_id: str | None = None,
+) -> str | None:
+    kwargs = {
+        "model": MODEL_NAME,
+        "system_instruction": SYSTEM_PROMPT,
+        "input": question,
+        "tools": [
+            {
+                "type": "file_search",
+                "file_search_store_names": [store_name],
+            }
+        ],
+    }
+    if previous_id:
+        kwargs["previous_interaction_id"] = previous_id
+
+    interaction = client.interactions.create(**kwargs)
+    print(f"\nOptiBot:\n{interaction.output_text or interaction}\n")
+    return interaction.id
+
+
+if __name__ == "__main__":
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise ValueError("Missing GEMINI_API_KEY in .env or environment variables!")
@@ -37,27 +62,18 @@ def ask(question: str) -> None:
     client = genai.Client(api_key=api_key)
     store_name = get_store_name()
 
-    print(f"[QUERY] Store: {store_name}")
-    print(f"[QUERY] Question: {question}\n")
-
-    interaction = client.interactions.create(
-        model=MODEL_NAME,
-        system_instruction=SYSTEM_PROMPT,
-        input=question,
-        tools=[
-            {
-                "type": "file_search",
-                "file_search_store_names": [store_name],
-            }
-        ],
-    )
-
-    print("=== ASSISTANT RESPONSE ===")
-    print(interaction.output_text or interaction)
-    print("==========================")
-
-
-if __name__ == "__main__":
-    default_question = "How do I add a YouTube video?"
-    query = " ".join(sys.argv[1:]) if len(sys.argv) > 1 else default_question
-    ask(query)
+    if len(sys.argv) > 1:
+        ask(client, store_name, " ".join(sys.argv[1:]))
+    else:
+        print(
+            "OptiBot: Hi! I'm OptiBot, your AI assistant for OptiSigns. "
+            "I can help you with setup, troubleshooting, managing your screens, "
+            "playlists, and schedules. How can I help you today? "
+            "(Type 'exit' to quit)\n"
+        )
+        last_id = None
+        while True:
+            query = input("You: ").strip()
+            if not query or query.lower() in {"exit", "quit"}:
+                break
+            last_id = ask(client, store_name, query, last_id)
