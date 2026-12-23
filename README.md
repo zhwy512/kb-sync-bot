@@ -9,7 +9,8 @@ Zendesk Help Center API ──► scraper.py (49 .md) ──► uploader.py (SHA
 GitHub Actions (00:00 UTC) ◄── main.py (Docker)     Gemini FileSearchStore
                                                            │
                                                            ▼
-                                               test_assistant.py (RAG check)
+                                       test_assistant.py (Multi-turn RAG CLI)
+
 ```
 
 ## Features
@@ -17,7 +18,7 @@ GitHub Actions (00:00 UTC) ◄── main.py (Docker)     Gemini FileSearchStore
 - **Scrape & Clean (`scraper.py`)**: Fetches published English articles from Zendesk Help Center APIs (`/articles.json` + YouTube search coverage), deduplicates by article ID, converts callout tables into blockquotes, strips boilerplate/images, and outputs **49 clean Markdown files** to `data/articles/` while preserving sync metadata in `data/state.json`.
 - **Delta Vector Sync (`uploader.py`)**: Computes SHA-256 hashes per article to upload only **new** or **updated** files to Gemini `FileSearchStore` (`fileSearchStores/kbsyncstore-l4kvvo1ela8g`). Deletes outdated remote documents (`force=True`) before re-uploading updated versions to prevent duplicate chunks.
 - **Automated Daily Pipeline (`main.py`)**: Runs scrape → delta sync in one step with UTC timestamps, runtime metrics, and non-zero exit code on failure.
-- **Assistant Sanity Check (`test_assistant.py`)**: Queries the vector store using `gemini-helium` and the `file_search` tool with the required customer-support system prompt.
+- **Interactive Assistant (`test_assistant.py`)**: Queries the vector store using `gemini-helium` and the `file_search` tool with the required customer-support system prompt. Supports both **multi-turn interactive chat** (persisting context via `previous_interaction_id`) and **single-query CLI mode**.
 
 ## Architecture & Design Decisions
 
@@ -34,8 +35,10 @@ python -m venv venv
 pip install -r requirements.txt
 cp .env.sample .env   # Add your GEMINI_API_KEY
 
-python main.py        # Run full scrape + delta sync pipeline
-python test_assistant.py
+python main.py                                    # Run full scrape + delta sync pipeline
+python test_assistant.py                          # Interactive multi-turn chat
+python test_assistant.py "How do I add a YouTube video?"  # Single-query CLI mode
+
 ```
 
 ## Run with Docker
@@ -43,6 +46,7 @@ python test_assistant.py
 ```bash
 docker build -t kb-sync-bot .
 docker run --rm --env-file .env kb-sync-bot
+
 ```
 
 ## Daily Job & Logs
@@ -52,10 +56,10 @@ docker run --rm --env-file .env kb-sync-bot
 
 ## Sanity Check Proofs
 
-### In-Scope Query ("How do I add a YouTube video?")
+### 1. In-Scope RAG & Multi-Turn Context
 
-![YouTube Sanity Check](assets/sanity-check-youtube.PNG)
+![RAG and Multi-Turn Context](assets/sanity-check-rag.PNG)
 
-### Out-of-Scope Query ("What is the weather in Ho Chi Minh City today?")
+### 2. Multi-Doc Citation & Out-of-Scope Guardrail
 
-![Out-of-Scope Sanity Check](assets/sanity-check-out-of-scope.PNG)
+![Multi-Doc and Out-of-Scope Guardrail](assets/sanity-check-guardrail.PNG)
